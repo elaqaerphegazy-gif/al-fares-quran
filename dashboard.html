@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة تحكم مسابقة الفارس للقرآن الكريم</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- استخدام إصدار متوافق ومستقر جداً للمتصفحات المحمولة -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        :root {
+            --main-green: #14452F;
+            --main-gold: #AC823B;
+            --bg-cream: #FCF6E8;
+            --text-dark: #333333;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Tajawal', sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-cream);
+            color: var(--text-dark);
+            padding: 15px;
+            min-height: 100vh;
+        }
+
+        .dashboard-container {
+            max-width: 1100px;
+            margin: 0 auto;
+            background: #ffffff;
+            border: 2px solid #D5C29D;
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.05);
+        }
+
+        .dash-header {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            align-items: center;
+            text-align: center;
+            border-bottom: 2px dashed var(--main-gold);
+            padding-bottom: 15px;
+            margin-bottom: 25px;
+        }
+
+        .dash-title h1 {
+            color: var(--main-green);
+            font-size: 22px;
+        }
+
+        .dash-title p {
+            color: var(--main-gold);
+            font-size: 13px;
+            margin-top: 5px;
+        }
+
+        .stats-badge {
+            background-color: var(--main-green);
+            color: #fff;
+            padding: 8px 18px;
+            border-radius: 50px;
+            font-weight: bold;
+            font-size: 15px;
+            border: 2px solid var(--main-gold);
+        }
+
+        .btn-print {
+            background-color: var(--main-gold);
+            color: white;
+            border: none;
+            padding: 8px 18px;
+            border-radius: 50px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .table-responsive {
+            overflow-x: auto;
+            margin-top: 15px;
+            border-radius: 12px;
+            border: 1px solid #EADCB9;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: right;
+            font-size: 14px;
+            min-width: 600px; /* يضمن عدم تداخل الأعمدة في الموبايل */
+        }
+
+        th {
+            background-color: var(--main-green);
+            color: white;
+            padding: 12px;
+            font-weight: 700;
+        }
+
+        td {
+            padding: 12px;
+            border-bottom: 1px solid #EADCB9;
+            color: #444;
+        }
+
+        tr:nth-child(even) {
+            background-color: #F9F5EB;
+        }
+
+        .status-msg {
+            text-align: center;
+            padding: 20px;
+            color: var(--main-gold);
+            font-weight: bold;
+            font-size: 15px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="dashboard-container">
+        
+        <!-- الهيدر -->
+        <div class="dash-header">
+            <div class="dash-title">
+                <h1>لوحة تحكم مسابقة الفارس 🏆</h1>
+                <p>مؤسسة الفارس الخيرية - كشوفات الطلاب</p>
+            </div>
+            <div style="display: flex; gap: 10px; justify-content: center; width: 100%;">
+                <button class="btn-print" onclick="window.print()">🖨️ طباعة</button>
+                <div class="stats-badge">المسجلين: <span id="studentCount">0</span></div>
+            </div>
+        </div>
+
+        <!-- الجدول ظاهر دائماً الآن لتري العناوين -->
+        <div class="table-responsive">
+            <table id="studentsTable">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>الاسم الثلاثي</th>
+                        <th>تاريخ الميلاد</th>
+                        <th>مستوى الحفظ</th>
+                        <th>البلد / القرية</th>
+                        <th>رقم الموبايل</th>
+                        <th>وقت التسجيل</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody">
+                    <!-- سيتم ملؤها تلقائياً -->
+                </tbody>
+            </table>
+            <div id="statusMessage" class="status-msg">جاري الاتصال بقاعدة البيانات...</div>
+        </div>
+
+    </div>
+
+    <script>
+        // ضع كود الـ Config الخاص بك هنا (تأكد من مطابقة القيم للقيم المكتوبة عندك في لقطة الشاشة)
+        const firebaseConfig = {
+            apiKey: "1:1017529607618:web:93dc7f62a8872c68bd625b", // تأكد من الـ apiKey الفعلي هنا
+            authDomain: "al-fares-quran.firebaseapp.com",
+            databaseURL: "https://al-fares-quran-default-rtdb.firebaseio.com", // تأكد أن هذا رابط الـ Realtime Database الخاص بك
+            projectId: "al-fares-quran",
+            storageBucket: "al-fares-quran.firebasestorage.app",
+            messagingSenderId: "1017529607618",
+            appId: "1:1017529607618:web:93dc7f62a8872c68bd625b",
+            measurementId: "G-BLJN13H54E"
+        };
+
+        // تشغيل واجهة الـ Firebase المستقرة للموبايل
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const database = firebase.database();
+
+        // الاستماع الفوري للبيانات
+        database.ref('students').on('value', (snapshot) => {
+            const tableBody = document.getElementById('tableBody');
+            const statusMessage = document.getElementById('statusMessage');
+            const studentCountSpan = document.getElementById('studentCount');
+            
+            tableBody.innerHTML = ""; // مسح البيانات القديمة
+            
+            if (snapshot.exists()) {
+                let counter = 1;
+                const data = snapshot.val();
+                
+                for (let key in data) {
+                    const student = data[key];
+                    
+                    let registrationDate = "غير محدد";
+                    if(student.registrationTime) {
+                        registrationDate = new Date(student.registrationTime).toLocaleString('ar-EG', {
+                            hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'numeric'
+                        });
+                    }
+
+                    const row = `
+                        <tr>
+                            <td><b>${counter}</b></td>
+                            <td>${student.name || ''}</td>
+                            <td>${student.birthDate || ''}</td>
+                            <td><span style="color:var(--main-gold); font-weight:bold;">${student.level || ''}</span></td>
+                            <td>${student.location || ''}</td>
+                            <td><a href="tel:${student.phone}" style="color:var(--main-green); text-decoration:none; font-weight:bold;">${student.phone || ''}</a></td>
+                            <td style="font-size:11px; color:#777;">${registrationDate}</td>
+                        </tr>
+                    `;
+                    tableBody.innerHTML += row;
+                    counter++;
+                }
+                
+                studentCountSpan.innerText = counter - 1;
+                statusMessage.style.display = "none"; // إخفاء رسالة التحميل لأن البيانات ظهرت
+            } else {
+                studentCountSpan.innerText = "0";
+                statusMessage.innerText = "لا يوجد طلاب مسجلين حالياً. جرب تسجيل اسم تجريبي من صفحة index.html";
+            }
+        }, (error) => {
+            console.error(error);
+            document.getElementById('statusMessage').innerText = "خطأ في الاتصال: تأكد من ضبط الـ Rules في Firebase إلى true.";
+        });
+    </script>
+</body>
+</html>
